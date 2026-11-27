@@ -1,6 +1,6 @@
 # N-puzzle
 
-Ett glidpussel (15-puzzle och liknande) byggt med React och Vite, med mörkt tema.
+Ett glidpussel (15-puzzle och liknande) byggt med React, TypeScript och Vite, med mörkt tema.
 
 - Välj storlek 3×3 till 6×6
 - Klicka på rutor eller använd piltangenterna
