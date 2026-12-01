@@ -1,0 +1,11 @@
+# Render Blueprint for a static site. Static sites on Render's free plan never sleep.
+services:
+  - type: web
+    name: npuzzle
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
