@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-
-/** Brädet som platt lista, läst rad för rad. 0 är den tomma rutan. */
-type Board = number[];
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { arrowTarget, isSolved, shuffle, slide, type Board } from './puzzle.ts';
 
 /** CSS-variabler som brädet och brickorna använder för sin layout. */
 type BoardStyle = CSSProperties & { '--n': number };
@@ -9,74 +7,14 @@ type TileStyle = CSSProperties & { '--row': number; '--col': number };
 
 const SIZES = [3, 4, 5, 6] as const;
 
-// Löst bräde: [1, 2, ..., n*n-1, 0].
-function solved(n: number): Board {
-  return [...Array(n * n - 1).keys()].map((i) => i + 1).concat(0);
-}
-
-function isSolved(tiles: Board): boolean {
-  return tiles.every((t, i) => (i === tiles.length - 1 ? t === 0 : t === i + 1));
-}
-
-// Grannar till en position (upp, ner, vänster, höger).
-function neighbors(index: number, n: number): number[] {
-  const r = Math.floor(index / n);
-  const c = index % n;
-  const result: number[] = [];
-  if (r > 0) result.push(index - n);
-  if (r < n - 1) result.push(index + n);
-  if (c > 0) result.push(index - 1);
-  if (c < n - 1) result.push(index + 1);
-  return result;
-}
-
-// Blanda genom slumpmässiga giltiga drag från löst läge,
-// så att pusslet alltid går att lösa.
-function shuffle(n: number): Board {
-  const tiles = solved(n);
-  let blank = tiles.length - 1;
-  let prev = -1;
-  const steps = n * n * 30;
-  for (let i = 0; i < steps; i++) {
-    const options = neighbors(blank, n).filter((x) => x !== prev);
-    const next = options[Math.floor(Math.random() * options.length)];
-    [tiles[blank], tiles[next]] = [tiles[next], tiles[blank]];
-    prev = blank;
-    blank = next;
-  }
-  return isSolved(tiles) ? shuffle(n) : tiles;
-}
-
-// Klick på en ruta i samma rad/kolumn som den tomma flyttar hela raden.
-function slide(
-  tiles: Board,
-  index: number,
-  n: number
-): { tiles: Board; count: number } | null {
-  const blank = tiles.indexOf(0);
-  const br = Math.floor(blank / n), bc = blank % n;
-  const r = Math.floor(index / n), c = index % n;
-  if (index === blank || (r !== br && c !== bc)) return null;
-
-  const step = r === br ? (c > bc ? 1 : -1) : (r > br ? n : -n);
-  const next = [...tiles];
-  let pos = blank;
-  let count = 0;
-  while (pos !== index) {
-    next[pos] = next[pos + step];
-    pos += step;
-    count++;
-  }
-  next[index] = 0;
-  return { tiles: next, count };
-}
-
 export default function App() {
   const [size, setSize] = useState<number>(4);
   const [tiles, setTiles] = useState<Board>(() => shuffle(4));
   const [moves, setMoves] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [started, setStarted] = useState(false);
+
+  const choseWithPointer = useRef(false);
 
   const won = isSolved(tiles);
 
@@ -107,18 +45,12 @@ export default function App() {
   // Piltangenter: flytta rutan som ligger bredvid den tomma.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const blank = tiles.indexOf(0);
-      const r = Math.floor(blank / size), c = blank % size;
-      const map: Record<string, number> = {
-        ArrowUp: r < size - 1 ? blank + size : -1,
-        ArrowDown: r > 0 ? blank - size : -1,
-        ArrowLeft: c < size - 1 ? blank + 1 : -1,
-        ArrowRight: c > 0 ? blank - 1 : -1,
-      };
-      if (e.key in map) {
-        e.preventDefault();
-        if (map[e.key] >= 0) tryMove(map[e.key]);
-      }
+      if (!e.key.startsWith('Arrow') || e.altKey || e.ctrlKey || e.metaKey) return;
+      // I storleksmenyn ska pilarna byta storlek, inte flytta rutor.
+      if (e.target instanceof HTMLSelectElement) return;
+      e.preventDefault();
+      const target = arrowTarget(e.key, tiles, size);
+      if (target !== null) tryMove(target);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -134,7 +66,16 @@ export default function App() {
       <div className="controls">
         <label>
           Storlek{' '}
-          <select value={size} onChange={(e) => newGame(Number(e.target.value))}>
+          <select
+            value={size}
+            onPointerDown={() => (choseWithPointer.current = true)}
+            onKeyDown={() => (choseWithPointer.current = false)}
+            onChange={(e) => {
+              newGame(Number(e.target.value));
+              // Efter ett val med mus eller finger ska pilarna styra pusslet direkt.
+              if (choseWithPointer.current) e.target.blur();
+            }}
+          >
             {SIZES.map((n) => (
               <option key={n} value={n}>{n}×{n}</option>
             ))}
@@ -169,12 +110,15 @@ export default function App() {
         })}
       </div>
 
-      {won && (
-        <p className="win">
-          Löst på {moves} drag och {time}! 🎉{' '}
-          <button className="primary" onClick={() => newGame()}>Spela igen</button>
-        </p>
-      )}
+      {/* role="status" läses upp av skärmläsare när texten kommer. */}
+      <div role="status">
+        {won && (
+          <p className="win">
+            Löst på {moves} drag och {time}! 🎉{' '}
+            <button className="primary" onClick={() => newGame()}>Spela igen</button>
+          </p>
+        )}
+      </div>
 
       <p className="hint">Klicka på en ruta eller använd piltangenterna.</p>
     </main>

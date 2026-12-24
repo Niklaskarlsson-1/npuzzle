@@ -17,3 +17,13 @@ npm run dev
 ```
 
 Öppna sedan http://localhost:5173.
+
+## Tester
+
+```bash
+npm run lint
+npm test
+```
+
+Spelets regler ligger i `src/puzzle.ts` och testas i `src/puzzle.test.ts`. GitHub Actions kör typkontroll,
+kodkontroll, tester och bygge vid varje uppladdning.
